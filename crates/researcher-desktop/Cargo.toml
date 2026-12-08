@@ -1,0 +1,19 @@
+[package]
+name = "researcher-desktop"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "researcher"
+path = "src/main.rs"
+
+[dependencies]
+researcher-core = { path = "../researcher-core" }
+bible-importer = { path = "../bible-importer" }
+iced.workspace = true
+rfd.workspace = true
+arboard.workspace = true
+image.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+dirs.workspace = true
