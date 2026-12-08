@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::time::Instant;
 
-use iced::widget::text_editor;
+use iced::widget::{canvas, text_editor};
+use iced::window;
 use researcher_core::bible::{
     ChapterData, TranslationManifest, VerseRange, VerseRef, VerseSearchHit,
 };
@@ -11,7 +13,7 @@ use researcher_core::topic::{
 use researcher_core::Vault;
 use uuid::Uuid;
 
-use crate::theme::AppThemeMode;
+use crate::design::theme::{ThemeMode, ThemePalette};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MainTab {
@@ -127,7 +129,6 @@ pub struct VersePickerState {
     pub parsed_range: Option<VerseRange>,
     pub parsed_preview: String,
     pub search_hits: Vec<VerseSearchHit>,
-    /// If Some(idx), replaces existing VerseCard at idx; otherwise appends new VerseCard.
     pub replace_block_idx: Option<usize>,
 }
 
@@ -157,7 +158,8 @@ pub struct EditorState {
 
 impl EditorState {
     pub fn from_existing(topic: &Topic) -> Self {
-        let mut blocks: Vec<EditorBlock> = topic.blocks.iter().map(EditorBlock::from_block).collect();
+        let mut blocks: Vec<EditorBlock> =
+            topic.blocks.iter().map(EditorBlock::from_block).collect();
         if blocks.is_empty() {
             blocks.push(EditorBlock::Paragraph {
                 content: text_editor::Content::new(),
@@ -258,11 +260,15 @@ impl Default for BibleViewState {
 
 pub struct App {
     pub vault: Vault,
-    pub theme_mode: AppThemeMode,
+    pub theme_mode: ThemeMode,
+    pub palette: ThemePalette,
+    pub bg_cache: canvas::Cache,
     pub main_tab: MainTab,
     pub show_sidebar: bool,
     pub show_right_pane: bool,
     pub right_pane_tab: ResearchPaneTab,
+    pub menu_open: bool,
+    pub last_titlebar_click: Option<Instant>,
 
     // Sidebar / Topics state
     pub search_query: String,
@@ -283,19 +289,32 @@ pub struct App {
     pub translations: Vec<TranslationManifest>,
     pub detected_jwpub: Option<PathBuf>,
 
-    // Transient status notification
+    // Floating toast notification
     pub status_message: Option<String>,
 }
 
 #[derive(Debug, Clone)]
 pub enum Message {
-    // Global layout & theme
+    Noop,
+
+    // Frameless window shell
+    TitlebarPressed,
+    MinimizeWindow,
+    ToggleMaximize,
+    DragResize(window::Direction),
+    CloseWindow,
+
+    // Global layout, menu & theme
+    ToggleMenu,
+    CloseOverlays,
     ToggleTheme,
+    SetThemeMode(ThemeMode),
     SwitchMainTab(MainTab),
     ToggleSidebar,
     ToggleRightPane,
     SetRightPaneTab(ResearchPaneTab),
     ClearStatus,
+    RebuildIndex,
 
     // Search & Navigation
     SidebarSearchChanged(String),

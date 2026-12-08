@@ -1,179 +1,229 @@
-use iced::widget::{button, column, container, horizontal_rule, pick_list, row, scrollable, text, text_input, Space};
+use iced::widget::{button, column, container, pick_list, row, text, Space};
 use iced::{Alignment, Element, Length};
-use researcher_core::bible::{book_meta, parse_reference_or_chapter, BookGroup, VerseRange, VerseRef, BOOKS};
-
-use crate::state::{App, BibleNavStep, Message, TopicSubView};
-use crate::theme::{
-    self, book_tile_button, card_style, elevated_card_style, ghost_button, input_style,
-    pill_button, primary_button, secondary_button, verse_card_style, IslandPalette,
+use researcher_core::bible::{
+    book_meta, parse_reference_or_chapter, BookGroup, VerseRange, VerseRef, BOOKS,
 };
+
+use crate::design::fonts::{
+    FONT_SERIF_ITALIC, FONT_SERIF_REGULAR, FONT_SERIF_SEMIBOLD, FONT_UI_REGULAR, FONT_UI_SEMIBOLD,
+};
+use crate::design::icons;
+use crate::design::reticle::reticle;
+use crate::design::theme::ThemePalette;
+use crate::design::ui_kit as ui;
+use crate::state::{App, BibleNavStep, Message, TopicSubView};
 
 pub fn view_bible_reader<'a>(
     app: &'a App,
-    p: IslandPalette,
+    pal: &ThemePalette,
     compact: bool,
 ) -> Element<'a, Message> {
     if app.translations.is_empty() {
-        return view_no_bible_placeholder(app, p);
+        return view_no_bible_placeholder(app, pal);
     }
 
     let current_book = book_meta(app.bible.book);
     let book_title = current_book.map(|b| b.name).unwrap_or("Біблія");
     let tr_ids: Vec<String> = app.translations.iter().map(|t| t.id.clone()).collect();
 
-    // Header navigation bar (JW Library / wol.jw.org style)
     let mut nav_row = row![
-        button(text("Книги").size(13))
-            .style(secondary_button(
-                p,
-                app.bible.nav_step == BibleNavStep::BooksGrid
-            ))
-            .padding([6, 10])
-            .on_press(Message::BibleShowBooksGrid),
-        button(text(format!("{book_title} {}", app.bible.chapter)).size(13))
-            .style(secondary_button(
-                p,
-                app.bible.nav_step == BibleNavStep::ChaptersGrid
-            ))
-            .padding([6, 10])
-            .on_press(Message::BibleShowChaptersGrid),
+        reticle(
+            ui::secondary_btn(
+                pal,
+                text("Книги").size(12.5).font(FONT_UI_SEMIBOLD),
+                [5, 10],
+                app.bible.nav_step == BibleNavStep::BooksGrid,
+                Message::BibleShowBooksGrid,
+            ),
+            pal.accent_solid,
+        ),
+        reticle(
+            ui::secondary_btn(
+                pal,
+                text(format!("{book_title} {}", app.bible.chapter))
+                    .size(12.5)
+                    .font(FONT_UI_SEMIBOLD),
+                [5, 10],
+                app.bible.nav_step == BibleNavStep::ChaptersGrid,
+                Message::BibleShowChaptersGrid,
+            ),
+            pal.accent_solid,
+        ),
     ]
     .spacing(6)
     .align_y(Alignment::Center);
 
     if app.bible.nav_step == BibleNavStep::ReadingChapter {
         nav_row = nav_row
-            .push(
-                button(text("‹").size(15))
-                    .style(ghost_button(p, false))
-                    .padding([4, 9])
-                    .on_press(Message::BiblePrevChapter),
-            )
-            .push(
-                button(text("›").size(15))
-                    .style(ghost_button(p, false))
-                    .padding([4, 9])
-                    .on_press(Message::BibleNextChapter),
-            );
+            .push(ui::ghost_btn(
+                pal,
+                icons::icon(icons::CHEVRON_LEFT, 15.0, pal.txt_secondary),
+                [5, 7],
+                false,
+                Message::BiblePrevChapter,
+            ))
+            .push(ui::ghost_btn(
+                pal,
+                icons::icon(icons::CHEVRON_RIGHT, 15.0, pal.txt_secondary),
+                [5, 7],
+                false,
+                Message::BibleNextChapter,
+            ));
     }
 
-    nav_row = nav_row.push(Space::with_width(Length::Fill));
+    nav_row = nav_row.push(Space::new().width(Length::Fill));
 
     if tr_ids.len() > 1 {
+        let p_pl = pal.clone();
+        let p_mn = pal.clone();
         let picker = pick_list(
             tr_ids,
             Some(app.bible.translation_id.clone()),
             Message::BibleSelectTranslation,
         )
+        .font(FONT_UI_REGULAR)
         .text_size(12)
-        .padding([5, 8]);
+        .padding([5, 8])
+        .style(move |_t, s| p_pl.pick_list_style(s))
+        .menu_style(move |_t| p_mn.menu_style());
         nav_row = nav_row.push(picker);
     } else if let Some(tr) = app.translations.first() {
         nav_row = nav_row.push(
             text(&tr.short_name)
-                .size(12)
-                .color(p.text_muted),
+                .size(11.5)
+                .font(FONT_UI_REGULAR)
+                .color(pal.txt_muted),
         );
     }
 
-    // Quick Bible search / direct jump input
-    let search_bar = text_input(
-        "Адреса (Ів 3:16, Бт 1:1-3) або фраза з Біблії...",
-        &app.bible.search_query,
-    )
-    .style(input_style(p))
-    .size(13)
-    .padding([7, 10])
-    .on_input(Message::BibleSearchChanged);
+    let search_bar = row![
+        icons::icon(icons::SEARCH, 14.0, pal.txt_muted),
+        ui::input(
+            pal,
+            "Адреса (Ів 3:16, Бт 1:1-3) або фраза з Біблії...",
+            &app.bible.search_query,
+            FONT_UI_REGULAR,
+            13.0,
+            [7, 10],
+            Message::BibleSearchChanged,
+        )
+        .width(Length::Fill),
+    ]
+    .spacing(7)
+    .align_y(Alignment::Center);
 
     let mut top = column![nav_row, search_bar].spacing(8);
 
-    // If user typed a direct reference in Bible search, show instant jump pill
     if !app.bible.search_query.trim().is_empty() {
         if let Some(parsed) = parse_reference_or_chapter(&app.bible.search_query) {
-            top = top.push(
-                button(
-                    row![
-                        text(format!("→ Перейти до {}", parsed.full_label_uk())).size(13),
-                    ]
-                    .align_y(Alignment::Center),
-                )
-                .style(primary_button(p))
-                .padding([6, 12])
-                .on_press(Message::BibleJumpToRange(parsed)),
-            );
+            top = top.push(ui::primary_btn(
+                pal,
+                row![
+                    icons::icon(icons::ARROW_OUT, 13.0, pal.txt_inverse),
+                    text(format!("Перейти до {}", parsed.full_label_uk()))
+                        .size(12.5)
+                        .font(FONT_UI_SEMIBOLD)
+                        .color(pal.txt_inverse),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+                [6, 12],
+                Message::BibleJumpToRange(parsed),
+            ));
         }
     }
 
-    // Body: either Search Results, Books Grid, Chapters Grid, or Reading Chapter
     let body: Element<'a, Message> = if !app.bible.search_query.trim().is_empty() {
-        view_bible_search_results(app, p)
+        view_bible_search_results(app, pal)
     } else {
         match app.bible.nav_step {
-            BibleNavStep::BooksGrid => view_books_grid(app, p, compact),
-            BibleNavStep::ChaptersGrid => view_chapters_grid(app, p, compact),
-            BibleNavStep::ReadingChapter => view_chapter_reading(app, p, compact),
+            BibleNavStep::BooksGrid => view_books_grid(app, pal, compact),
+            BibleNavStep::ChaptersGrid => view_chapters_grid(app, pal, compact),
+            BibleNavStep::ReadingChapter => view_chapter_reading(app, pal, compact),
         }
     };
 
-    column![top, horizontal_rule(1), body]
+    column![top, ui::h_rule(pal), body]
         .spacing(10)
         .height(Length::Fill)
         .into()
 }
 
-fn view_no_bible_placeholder<'a>(app: &'a App, p: IslandPalette) -> Element<'a, Message> {
+fn view_no_bible_placeholder<'a>(app: &'a App, pal: &ThemePalette) -> Element<'a, Message> {
     let mut content = column![
-        text("Біблія ще не імпортована").size(20).color(p.text_primary),
+        row![
+            icons::icon(icons::BOOK_OPEN, 22.0, pal.accent_solid),
+            text("Біблія ще не імпортована")
+                .size(20)
+                .font(FONT_SERIF_SEMIBOLD)
+                .color(pal.txt_primary),
+        ]
+        .spacing(10)
+        .align_y(Alignment::Center),
         text("Покладіть файл .jwpub у папку проєкту або оберіть його вручну — програма конвертує всі 66 книг у відкритий локальний формат.")
             .size(14)
-            .color(p.text_secondary),
+            .font(FONT_UI_REGULAR)
+            .color(pal.txt_secondary),
     ]
-    .spacing(12);
+    .spacing(12)
+    .max_width(520);
 
     if let Some(path) = &app.detected_jwpub {
         let fname = path
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("nwtsty.jwpub");
-        content = content.push(
-            button(text(format!("Імпортувати знайдений {fname}")).size(14))
-                .style(primary_button(p))
-                .padding([10, 16])
-                .on_press(Message::ImportDetectedJwpub),
-        );
+        content = content.push(ui::primary_btn(
+            pal,
+            row![
+                icons::icon(icons::IMPORT, 14.0, pal.txt_inverse),
+                text(format!("Імпортувати знайдений {fname}"))
+                    .size(13.5)
+                    .font(FONT_UI_SEMIBOLD)
+                    .color(pal.txt_inverse),
+            ]
+            .spacing(7)
+            .align_y(Alignment::Center),
+            [10, 16],
+            Message::ImportDetectedJwpub,
+        ));
     }
 
-    content = content.push(
-        button(text("Обрати файл .jwpub...").size(14))
-            .style(secondary_button(p, false))
-            .padding([8, 14])
-            .on_press(Message::ImportJwpubDialog),
-    );
+    content = content.push(ui::secondary_btn(
+        pal,
+        text("Обрати файл .jwpub...").size(13).font(FONT_UI_REGULAR),
+        [8, 14],
+        false,
+        Message::ImportJwpubDialog,
+    ));
 
     container(content)
         .padding(24)
         .width(Length::Fill)
         .height(Length::Fill)
+        .center_x(Length::Fill)
+        .center_y(Length::Fill)
         .into()
 }
 
-fn view_bible_search_results<'a>(app: &'a App, p: IslandPalette) -> Element<'a, Message> {
+fn view_bible_search_results<'a>(app: &'a App, pal: &ThemePalette) -> Element<'a, Message> {
     let is_editing = app.topic_sub_view == TopicSubView::Editing && app.editor.is_some();
 
     let mut list = column![text(format!(
-        "Знайдено віршів: {}",
+        "Знайдено віршів · {}",
         app.bible.search_hits.len()
     ))
-    .size(12)
-    .color(p.text_muted)]
+    .size(11.5)
+    .font(FONT_UI_SEMIBOLD)
+    .color(pal.txt_muted)]
     .spacing(8);
 
     if app.bible.search_hits.is_empty() {
         list = list.push(
             text("Збігів не знайдено. Спробуйте інші слова або адресу (наприклад, Пс 83:18).")
                 .size(13)
-                .color(p.text_secondary),
+                .font(FONT_UI_REGULAR)
+                .color(pal.txt_secondary),
         );
     } else {
         for hit in &app.bible.search_hits {
@@ -185,42 +235,53 @@ fn view_bible_search_results<'a>(app: &'a App, p: IslandPalette) -> Element<'a, 
             let mut header = row![
                 text(hit.verse_ref.full_label_uk())
                     .size(13)
-                    .color(p.accent),
-                Space::with_width(Length::Fill),
+                    .font(FONT_UI_SEMIBOLD)
+                    .color(pal.accent_solid),
+                Space::new().width(Length::Fill),
             ]
             .align_y(Alignment::Center);
 
             if is_editing {
-                header = header.push(
-                    button(text("+ У тему").size(11))
-                        .style(pill_button(p))
-                        .padding([3, 8])
-                        .on_press(Message::InsertCurrentVerseIntoEditor(range)),
-                );
+                header = header.push(ui::pill_link_btn(
+                    pal,
+                    row![
+                        icons::icon(icons::PLUS, 11.0, pal.accent_solid),
+                        text("У тему").size(11).font(FONT_UI_SEMIBOLD),
+                    ]
+                    .spacing(4)
+                    .align_y(Alignment::Center),
+                    [3, 8],
+                    Message::InsertCurrentVerseIntoEditor(range),
+                ));
             }
 
-            let card = button(
+            let inner = ui::ghost_btn(
+                pal,
                 column![
                     header,
-                    text(&hit.text).size(13).color(p.text_primary),
+                    text(&hit.text)
+                        .size(14.5)
+                        .font(FONT_SERIF_REGULAR)
+                        .line_height(1.5)
+                        .color(pal.txt_primary),
                 ]
-                .spacing(4),
+                .spacing(5),
+                [8, 10],
+                false,
+                Message::BibleJumpToRange(range),
             )
-            .style(ghost_button(p, false))
-            .width(Length::Fill)
-            .padding([8, 10])
-            .on_press(Message::BibleJumpToRange(range));
+            .width(Length::Fill);
 
-            list = list.push(container(card).style(card_style(p)).width(Length::Fill));
+            list = list.push(ui::card(pal, inner, 0, false));
         }
     }
 
-    scrollable(list).height(Length::Fill).into()
+    ui::scroll_y(pal, list).into()
 }
 
 fn view_books_grid<'a>(
     app: &'a App,
-    p: IslandPalette,
+    pal: &ThemePalette,
     compact: bool,
 ) -> Element<'a, Message> {
     let cols = if compact { 5 } else { 7 };
@@ -251,8 +312,9 @@ fn view_books_grid<'a>(
     for (section_title, groups) in sections {
         content = content.push(
             text(section_title)
-                .size(14)
-                .color(p.text_secondary),
+                .size(13)
+                .font(FONT_UI_SEMIBOLD)
+                .color(pal.txt_secondary),
         );
 
         let books_in_section: Vec<_> = BOOKS
@@ -266,26 +328,39 @@ fn view_books_grid<'a>(
             for book in chunk {
                 let tile_color = app.theme_mode.book_group_color(book.group);
                 let is_selected = app.bible.book == book.number;
-                let tile = button(
+                let p_tile = pal.clone();
+
+                let label_col = if compact {
+                    column![text(book.short_name).size(13.5).font(FONT_UI_SEMIBOLD)]
+                        .align_x(Alignment::Center)
+                } else {
                     column![
-                        text(book.short_name).size(14),
-                        text(if compact { "" } else { book.name })
+                        text(book.short_name).size(13.5).font(FONT_UI_SEMIBOLD),
+                        text(book.name)
                             .size(10)
-                            .color(iced::Color::from_rgba(1.0, 1.0, 1.0, 0.85)),
+                            .font(FONT_UI_REGULAR)
+                            .color(iced::Color {
+                                a: 0.82,
+                                ..pal.txt_primary
+                            }),
                     ]
                     .align_x(Alignment::Center)
-                    .spacing(1),
-                )
-                .style(book_tile_button(tile_color, is_selected))
-                .width(Length::Fill)
-                .padding(if compact { [8, 4] } else { [9, 6] })
-                .on_press(Message::BibleSelectBook(book.number));
+                    .spacing(1)
+                };
+
+                let tile = reticle(
+                    button(container(label_col).width(Length::Fill).center_x(Length::Fill))
+                        .style(move |_t, s| p_tile.book_tile_style(tile_color, is_selected, s))
+                        .width(Length::Fill)
+                        .padding(if compact { [9, 4] } else { [9, 6] })
+                        .on_press(Message::BibleSelectBook(book.number)),
+                    pal.accent_solid,
+                );
 
                 r = r.push(tile);
             }
-            // Pad last row to keep uniform tile widths
             for _ in chunk.len()..cols {
-                r = r.push(Space::with_width(Length::Fill));
+                r = r.push(Space::new().width(Length::Fill));
             }
             grid = grid.push(r);
         }
@@ -293,30 +368,30 @@ fn view_books_grid<'a>(
         content = content.push(grid);
     }
 
-    scrollable(content).height(Length::Fill).into()
+    ui::scroll_y(pal, content).into()
 }
 
 fn view_chapters_grid<'a>(
     app: &'a App,
-    p: IslandPalette,
+    pal: &ThemePalette,
     compact: bool,
 ) -> Element<'a, Message> {
     let book = book_meta(app.bible.book);
     let title = book.map(|b| b.name).unwrap_or("Книга");
     let cols = if compact { 6 } else { 10 };
 
-    let mut content = column![
-        row![
-            text(format!("{title} — оберіть розділ"))
-                .size(16)
-                .color(p.text_primary),
-            Space::with_width(Length::Fill),
-            text(format!("Всього: {}", app.bible.chapter_count))
-                .size(12)
-                .color(p.text_muted),
-        ]
-        .align_y(Alignment::Center)
+    let mut content = column![row![
+        text(format!("{title} — оберіть розділ"))
+            .size(16)
+            .font(FONT_SERIF_SEMIBOLD)
+            .color(pal.txt_primary),
+        Space::new().width(Length::Fill),
+        text(format!("Розділів: {}", app.bible.chapter_count))
+            .size(12)
+            .font(FONT_UI_REGULAR)
+            .color(pal.txt_muted),
     ]
+    .align_y(Alignment::Center)]
     .spacing(12);
 
     let chapters: Vec<u16> = (1..=app.bible.chapter_count).collect();
@@ -325,36 +400,44 @@ fn view_chapters_grid<'a>(
         let mut r = row![].spacing(6);
         for &ch_num in chunk {
             let active = app.bible.chapter == ch_num;
-            let tile = button(
-                container(text(ch_num.to_string()).size(14))
-                    .width(Length::Fill)
-                    .center_x(Length::Fill),
-            )
-            .style(secondary_button(p, active))
-            .width(Length::Fill)
-            .padding([10, 4])
-            .on_press(Message::BibleSelectChapter(ch_num));
+            let tile = reticle(
+                ui::secondary_btn(
+                    pal,
+                    container(text(ch_num.to_string()).size(13.5).font(FONT_UI_SEMIBOLD))
+                        .width(Length::Fill)
+                        .center_x(Length::Fill),
+                    [9, 4],
+                    active,
+                    Message::BibleSelectChapter(ch_num),
+                )
+                .width(Length::Fill),
+                pal.accent_solid,
+            );
             r = r.push(tile);
         }
         for _ in chunk.len()..cols {
-            r = r.push(Space::with_width(Length::Fill));
+            r = r.push(Space::new().width(Length::Fill));
         }
         grid = grid.push(r);
     }
 
     content = content.push(grid);
-    scrollable(content).height(Length::Fill).into()
+    ui::scroll_y(pal, content).into()
 }
 
 fn view_chapter_reading<'a>(
     app: &'a App,
-    p: IslandPalette,
+    pal: &ThemePalette,
     compact: bool,
 ) -> Element<'a, Message> {
     let Some(chapter) = &app.bible.chapter_data else {
-        return container(text("Оберіть книгу та розділ для читання.").color(p.text_muted))
-            .padding(20)
-            .into();
+        return container(
+            text("Оберіть книгу та розділ для читання.")
+                .font(FONT_UI_REGULAR)
+                .color(pal.txt_muted),
+        )
+        .padding(20)
+        .into();
     };
 
     let book_name = book_meta(app.bible.book)
@@ -364,12 +447,13 @@ fn view_chapter_reading<'a>(
 
     let mut col = column![].spacing(6);
 
-    // Chapter heading + optional outline toggle
+    // Chapter heading + outline toggle
     let mut ch_header = row![
         text(format!("{book_name}, розділ {}", chapter.chapter))
-            .size(if compact { 17 } else { 21 })
-            .color(p.text_primary),
-        Space::with_width(Length::Fill),
+            .size(if compact { 18 } else { 23 })
+            .font(FONT_SERIF_SEMIBOLD)
+            .color(pal.txt_primary),
+        Space::new().width(Length::Fill),
     ]
     .align_y(Alignment::Center);
 
@@ -379,51 +463,40 @@ fn view_chapter_reading<'a>(
         } else {
             "Огляд розділу"
         };
-        ch_header = ch_header.push(
-            button(text(label).size(11))
-                .style(ghost_button(p, false))
-                .padding([4, 8])
-                .on_press(Message::BibleToggleOutline),
-        );
+        ch_header = ch_header.push(ui::ghost_btn(
+            pal,
+            text(label)
+                .size(11.5)
+                .font(FONT_UI_REGULAR)
+                .color(pal.txt_secondary),
+            [4, 9],
+            false,
+            Message::BibleToggleOutline,
+        ));
     }
     col = col.push(ch_header);
 
-    // Chapter outline card (from BibleOutlineEntry)
+    // Chapter outline card
     if app.bible.show_outline && !chapter.outline.is_empty() {
-        let mut out_col = column![].spacing(3);
+        let mut out_col = column![].spacing(4);
         for item in &chapter.outline {
-            let indent = if item.level >= 3 { "    • " } else { "• " };
+            let prefix = if item.level >= 3 { "    - " } else { "- " };
             out_col = out_col.push(
-                text(format!("{indent}{}", item.text))
-                    .size(12)
-                    .color(p.text_secondary),
+                text(format!("{prefix}{}", item.text))
+                    .size(12.5)
+                    .font(FONT_UI_REGULAR)
+                    .color(pal.txt_secondary),
             );
         }
-        col = col.push(
-            container(out_col)
-                .style(card_style(p))
-                .padding([8, 12])
-                .width(Length::Fill),
-        );
+        col = col.push(ui::card(pal, out_col, [10, 12], false));
     }
 
-    // Verses list
+    // Verses list — clean SVG badges, zero tofu squares!
     for v in &chapter.verses {
         let is_selected = app.bible.selected_verse == Some(v.verse);
         let linked_topics = app.bible.chapter_topic_links.get(&v.verse);
         let topic_cnt = linked_topics.map(|t| t.len()).unwrap_or(0);
-
-        let mut badges = String::new();
-        if !v.study_notes.is_empty() {
-            badges.push_str(&format!(" ★{}", v.study_notes.len()));
-        }
-        if !v.cross_refs.is_empty() {
-            let total_refs: usize = v.cross_refs.iter().map(|g| g.targets.len()).sum();
-            badges.push_str(&format!(" ↗{total_refs}"));
-        }
-        if !v.footnotes.is_empty() {
-            badges.push_str(&format!(" *{}", v.footnotes.len()));
-        }
+        let total_refs: usize = v.cross_refs.iter().map(|g| g.targets.len()).sum();
 
         let verse_num_str = if v.verse == 0 {
             "Надпис".to_string()
@@ -431,88 +504,183 @@ fn view_chapter_reading<'a>(
             v.verse.to_string()
         };
 
-        let mut meta_row = row![
-            text(verse_num_str)
-                .size(if v.verse == 0 { 11 } else { 13 })
-                .color(if is_selected { p.accent } else { p.text_muted }),
-        ]
-        .spacing(6)
+        let mut meta_row = row![text(verse_num_str)
+            .size(if v.verse == 0 { 11.0 } else { 12.5 })
+            .font(FONT_UI_SEMIBOLD)
+            .color(if is_selected {
+                pal.accent_solid
+            } else {
+                pal.txt_muted
+            })]
+        .spacing(8)
         .align_y(Alignment::Center);
 
         if topic_cnt > 0 {
+            let p_badge = pal.clone();
             meta_row = meta_row.push(
                 container(
-                    text(format!("Теми: {topic_cnt}"))
-                        .size(10)
-                        .color(p.accent),
+                    row![
+                        icons::icon(icons::LAYERS, 10.5, pal.accent_solid),
+                        text(format!("Теми: {topic_cnt}"))
+                            .size(10.5)
+                            .font(FONT_UI_SEMIBOLD)
+                            .color(pal.accent_solid),
+                    ]
+                    .spacing(4)
+                    .align_y(Alignment::Center),
                 )
-                .style(theme::card_style(p))
-                .padding([1, 6]),
+                .style(move |_| p_badge.badge_style(true))
+                .padding([2, 7]),
             );
         }
 
-        if !badges.is_empty() {
-            meta_row = meta_row.push(text(badges).size(11).color(p.warm_accent));
+        if !v.study_notes.is_empty() {
+            meta_row = meta_row.push(
+                row![
+                    icons::icon(icons::SPARKLE, 11.0, pal.accent_solid),
+                    text(v.study_notes.len().to_string())
+                        .size(11)
+                        .font(FONT_UI_SEMIBOLD)
+                        .color(pal.accent_solid),
+                ]
+                .spacing(3)
+                .align_y(Alignment::Center),
+            );
         }
 
-        meta_row = meta_row.push(Space::with_width(Length::Fill));
+        if total_refs > 0 {
+            meta_row = meta_row.push(
+                row![
+                    icons::icon(icons::LINK, 11.0, pal.warm_accent),
+                    text(total_refs.to_string())
+                        .size(11)
+                        .font(FONT_UI_SEMIBOLD)
+                        .color(pal.warm_accent),
+                ]
+                .spacing(3)
+                .align_y(Alignment::Center),
+            );
+        }
+
+        if !v.footnotes.is_empty() {
+            meta_row = meta_row.push(
+                row![
+                    icons::icon(icons::FOOTNOTE, 11.0, pal.txt_secondary),
+                    text(v.footnotes.len().to_string())
+                        .size(11)
+                        .font(FONT_UI_SEMIBOLD)
+                        .color(pal.txt_secondary),
+                ]
+                .spacing(3)
+                .align_y(Alignment::Center),
+            );
+        }
+
+        meta_row = meta_row.push(Space::new().width(Length::Fill));
 
         if is_selected && is_editing && v.verse > 0 {
             let range = VerseRange::single(app.bible.book, chapter.chapter, v.verse);
-            meta_row = meta_row.push(
-                button(text("+ Вставити в тему").size(11))
-                    .style(primary_button(p))
-                    .padding([3, 9])
-                    .on_press(Message::InsertCurrentVerseIntoEditor(range)),
-            );
+            meta_row = meta_row.push(ui::primary_btn(
+                pal,
+                row![
+                    icons::icon(icons::PLUS, 11.0, pal.txt_inverse),
+                    text("Вставити в тему")
+                        .size(11)
+                        .font(FONT_UI_SEMIBOLD)
+                        .color(pal.txt_inverse),
+                ]
+                .spacing(4)
+                .align_y(Alignment::Center),
+                [3, 9],
+                Message::InsertCurrentVerseIntoEditor(range),
+            ));
         }
+
+        let verse_font = if v.verse == 0 {
+            FONT_SERIF_ITALIC
+        } else {
+            FONT_SERIF_REGULAR
+        };
 
         let verse_body = column![
             meta_row,
             text(&v.text)
-                .size(if compact { 14 } else { 15 })
-                .color(p.text_primary),
+                .size(if compact { 15.0 } else { 16.5 })
+                .font(verse_font)
+                .line_height(1.55)
+                .color(pal.txt_primary),
         ]
-        .spacing(3);
+        .spacing(4);
 
+        let p_v = pal.clone();
         let verse_btn = button(verse_body)
-            .style(ghost_button(p, is_selected))
+            .style(move |_t, status| {
+                if is_selected {
+                    let mut s = p_v.active_pill_btn_style(status);
+                    s.background = Some(iced::Background::Gradient(p_v.bg_card_selected));
+                    s.border.radius = iced::border::Radius::new(10.0);
+                    s
+                } else {
+                    p_v.ghost_btn_style(status)
+                }
+            })
             .width(Length::Fill)
-            .padding([7, 10])
+            .padding([8, 11])
             .on_press(Message::BibleSelectVerse(v.verse));
 
         col = col.push(verse_btn);
     }
 
-    // Bottom Prev / Next chapter bar
     let footer = row![
-        button(text("← Попередній розділ").size(13))
-            .style(secondary_button(p, false))
-            .padding([7, 12])
-            .on_press(Message::BiblePrevChapter),
-        Space::with_width(Length::Fill),
-        button(text("Наступний розділ →").size(13))
-            .style(secondary_button(p, false))
-            .padding([7, 12])
-            .on_press(Message::BibleNextChapter),
+        ui::secondary_btn(
+            pal,
+            row![
+                icons::icon(icons::CHEVRON_LEFT, 13.0, pal.txt_primary),
+                text("Попередній розділ").size(12.5).font(FONT_UI_REGULAR),
+            ]
+            .spacing(5)
+            .align_y(Alignment::Center),
+            [7, 12],
+            false,
+            Message::BiblePrevChapter,
+        ),
+        Space::new().width(Length::Fill),
+        ui::secondary_btn(
+            pal,
+            row![
+                text("Наступний розділ").size(12.5).font(FONT_UI_REGULAR),
+                icons::icon(icons::CHEVRON_RIGHT, 13.0, pal.txt_primary),
+            ]
+            .spacing(5)
+            .align_y(Alignment::Center),
+            [7, 12],
+            false,
+            Message::BibleNextChapter,
+        ),
     ]
-    .padding([10, 0]);
+    .padding([12, 0]);
     col = col.push(footer);
 
-    scrollable(col).height(Length::Fill).into()
+    let wrapped: Element<'a, Message> = if compact {
+        col.into()
+    } else {
+        container(col.max_width(720))
+            .width(Length::Fill)
+            .center_x(Length::Fill)
+            .into()
+    };
+
+    ui::scroll_y(pal, wrapped).into()
 }
 
-/// Right-hand wol.jw.org-inspired Research Pane for the selected verse:
-/// 1) Your Topics (Verse <-> Topic backlinks — FIRST CLASS!)
-/// 2) Study Notes (Навчальні примітки) with clickable Bible citations
-/// 3) Cross-references (Перехресні посилання)
-/// 4) Footnotes (Виноски)
-pub fn view_verse_research_pane<'a>(app: &'a App, p: IslandPalette) -> Element<'a, Message> {
+/// Right-hand wol.jw.org-inspired Research Pane for the selected verse.
+pub fn view_verse_research_pane<'a>(app: &'a App, pal: &ThemePalette) -> Element<'a, Message> {
     let Some(chapter) = &app.bible.chapter_data else {
         return container(
             text("Оберіть вірш у Біблії, щоб побачити пов’язані теми, навчальні примітки, перехресні посилання та виноски.")
                 .size(13)
-                .color(p.text_muted),
+                .font(FONT_UI_REGULAR)
+                .color(pal.txt_muted),
         )
         .padding(14)
         .into();
@@ -525,7 +693,7 @@ pub fn view_verse_research_pane<'a>(app: &'a App, p: IslandPalette) -> Element<'
         .find(|v| v.verse == sel_num)
         .or_else(|| chapter.verses.first())
     else {
-        return container(text("Вірш не знайдено").color(p.text_muted))
+        return container(text("Вірш не знайдено").color(pal.txt_muted))
             .padding(14)
             .into();
     };
@@ -536,102 +704,139 @@ pub fn view_verse_research_pane<'a>(app: &'a App, p: IslandPalette) -> Element<'
 
     let mut col = column![].spacing(14);
 
-    // Selected verse header card
+    // Selected verse card
     let mut header_actions = row![
-        text(vref.full_label_uk()).size(16).color(p.accent),
-        Space::with_width(Length::Fill),
-        button(text("+ Розкрити тему").size(12))
-            .style(primary_button(p))
-            .padding([5, 10])
-            .on_press(Message::StartNewTopicWithVerse(vrange)),
+        text(vref.full_label_uk())
+            .size(15.5)
+            .font(FONT_SERIF_SEMIBOLD)
+            .color(pal.accent_solid),
+        Space::new().width(Length::Fill),
+        ui::primary_btn(
+            pal,
+            row![
+                icons::icon(icons::PLUS, 12.0, pal.txt_inverse),
+                text("Розкрити тему")
+                    .size(11.5)
+                    .font(FONT_UI_SEMIBOLD)
+                    .color(pal.txt_inverse),
+            ]
+            .spacing(4)
+            .align_y(Alignment::Center),
+            [5, 10],
+            Message::StartNewTopicWithVerse(vrange),
+        ),
     ]
+    .spacing(6)
     .align_y(Alignment::Center);
 
     if app.topic_sub_view == TopicSubView::Editing && app.editor.is_some() {
-        header_actions = header_actions.push(Space::with_width(6)).push(
-            button(text("+ У редактор").size(12))
-                .style(secondary_button(p, true))
-                .padding([5, 10])
-                .on_press(Message::InsertCurrentVerseIntoEditor(vrange)),
-        );
+        header_actions = header_actions.push(ui::secondary_btn(
+            pal,
+            text("+ У редактор").size(11.5).font(FONT_UI_SEMIBOLD),
+            [5, 9],
+            true,
+            Message::InsertCurrentVerseIntoEditor(vrange),
+        ));
     }
 
-    col = col.push(
-        container(
-            column![
-                header_actions,
-                text(&verse.text).size(13).color(p.text_primary),
-            ]
-            .spacing(8),
-        )
-        .style(verse_card_style(p))
-        .padding(12)
-        .width(Length::Fill),
-    );
+    col = col.push(ui::verse_card(
+        pal,
+        column![
+            header_actions,
+            text(&verse.text)
+                .size(14.5)
+                .font(FONT_SERIF_REGULAR)
+                .line_height(1.55)
+                .color(pal.txt_primary),
+        ]
+        .spacing(8),
+        12,
+    ));
 
-    // SECTION 1: Your Topics linked to this verse (Research Engine priority!)
-    let mut topics_sec = column![text("Ваші Теми з цим віршем")
-        .size(14)
-        .color(p.text_primary)]
-    .spacing(6);
+    // SECTION 1: Your Topics linked to this verse (Research Engine FIRST!)
+    let mut topics_sec = column![row![
+        icons::icon(icons::LAYERS, 14.0, pal.accent_solid),
+        text("Ваші Теми з цим віршем")
+            .size(13.5)
+            .font(FONT_UI_SEMIBOLD)
+            .color(pal.txt_primary),
+    ]
+    .spacing(7)
+    .align_y(Alignment::Center)]
+    .spacing(7);
 
     if let Some(list) = linked_topics {
         if list.is_empty() {
             topics_sec = topics_sec.push(
                 text("Поки жодна тема не посилається на цей вірш.")
-                    .size(12)
-                    .color(p.text_muted),
+                    .size(12.5)
+                    .font(FONT_UI_REGULAR)
+                    .color(pal.txt_muted),
             );
         } else {
             for ts in list {
-                let item = button(
+                let btn = ui::ghost_btn(
+                    pal,
                     column![
-                        text(&ts.title).size(13).color(p.accent),
-                        text(&ts.excerpt).size(12).color(p.text_secondary),
+                        text(&ts.title)
+                            .size(13.5)
+                            .font(FONT_SERIF_SEMIBOLD)
+                            .color(pal.accent_solid),
+                        text(&ts.excerpt)
+                            .size(12)
+                            .font(FONT_UI_REGULAR)
+                            .color(pal.txt_secondary),
                     ]
-                    .spacing(2),
+                    .spacing(3),
+                    [8, 10],
+                    false,
+                    Message::SelectTopic(ts.id),
                 )
-                .style(ghost_button(p, false))
-                .width(Length::Fill)
-                .padding([7, 9])
-                .on_press(Message::SelectTopic(ts.id));
-                topics_sec = topics_sec.push(
-                    container(item)
-                        .style(elevated_card_style(p))
-                        .width(Length::Fill),
-                );
+                .width(Length::Fill);
+                topics_sec = topics_sec.push(ui::card(pal, btn, 0, false));
             }
         }
     } else {
         topics_sec = topics_sec.push(
             text("Поки жодна тема не посилається на цей вірш.")
-                .size(12)
-                .color(p.text_muted),
+                .size(12.5)
+                .font(FONT_UI_REGULAR)
+                .color(pal.txt_muted),
         );
     }
     col = col.push(topics_sec);
 
     // SECTION 2: Study Notes (Навчальні примітки)
     if !verse.study_notes.is_empty() {
-        col = col.push(horizontal_rule(1));
-        let mut sn_col = column![text(format!(
-            "Навчальні примітки ({})",
-            verse.study_notes.len()
-        ))
-        .size(14)
-        .color(p.text_primary)]
+        col = col.push(ui::h_rule(pal));
+        let mut sn_col = column![row![
+            icons::icon(icons::SPARKLE, 14.0, pal.accent_solid),
+            text(format!("Навчальні примітки ({})", verse.study_notes.len()))
+                .size(13.5)
+                .font(FONT_UI_SEMIBOLD)
+                .color(pal.txt_primary),
+        ]
+        .spacing(7)
+        .align_y(Alignment::Center)]
         .spacing(8);
 
         for note in &verse.study_notes {
-            let mut card_inner = column![].spacing(5);
+            let mut card_inner = column![].spacing(6);
             if !note.phrase.is_empty() {
                 card_inner = card_inner.push(
-                    text(&note.phrase).size(13).color(p.warm_accent),
+                    text(&note.phrase)
+                        .size(13.5)
+                        .font(FONT_SERIF_SEMIBOLD)
+                        .color(pal.accent_solid),
                 );
             }
             if !note.text.is_empty() {
                 card_inner = card_inner.push(
-                    text(&note.text).size(13).color(p.text_primary),
+                    text(&note.text)
+                        .size(13.5)
+                        .font(FONT_SERIF_REGULAR)
+                        .line_height(1.5)
+                        .color(pal.txt_primary),
                 );
             }
             if !note.citations.is_empty() {
@@ -639,33 +844,34 @@ pub fn view_verse_research_pane<'a>(app: &'a App, p: IslandPalette) -> Element<'
                 for chunk in note.citations.chunks(4) {
                     let mut r = row![].spacing(5);
                     for &cr in chunk {
-                        r = r.push(
-                            button(text(cr.short_label_uk()).size(11))
-                                .style(pill_button(p))
-                                .padding([3, 8])
-                                .on_press(Message::BibleJumpToRange(cr)),
-                        );
+                        r = r.push(ui::pill_link_btn(
+                            pal,
+                            text(cr.short_label_uk()).size(11).font(FONT_UI_SEMIBOLD),
+                            [3, 8],
+                            Message::BibleJumpToRange(cr),
+                        ));
                     }
                     cit_rows = cit_rows.push(r);
                 }
                 card_inner = card_inner.push(cit_rows);
             }
-            sn_col = sn_col.push(
-                container(card_inner)
-                    .style(card_style(p))
-                    .padding(10)
-                    .width(Length::Fill),
-            );
+            sn_col = sn_col.push(ui::card(pal, card_inner, 11, false));
         }
         col = col.push(sn_col);
     }
 
-    // SECTION 3: Cross-references (Перехресні посилання)
+    // SECTION 3: Cross-references
     if !verse.cross_refs.is_empty() {
-        col = col.push(horizontal_rule(1));
-        let mut cr_col = column![text("Перехресні посилання")
-            .size(14)
-            .color(p.text_primary)]
+        col = col.push(ui::h_rule(pal));
+        let mut cr_col = column![row![
+            icons::icon(icons::LINK, 14.0, pal.warm_accent),
+            text("Перехресні посилання")
+                .size(13.5)
+                .font(FONT_UI_SEMIBOLD)
+                .color(pal.txt_primary),
+        ]
+        .spacing(7)
+        .align_y(Alignment::Center)]
         .spacing(8);
 
         for grp in &verse.cross_refs {
@@ -673,19 +879,26 @@ pub fn view_verse_research_pane<'a>(app: &'a App, p: IslandPalette) -> Element<'
             for chunk in grp.targets.chunks(4) {
                 let mut r = row![].spacing(5);
                 for &target in chunk {
-                    r = r.push(
-                        button(text(target.short_label_uk()).size(12))
-                            .style(pill_button(p))
-                            .padding([4, 9])
-                            .on_press(Message::BibleJumpToRange(target)),
-                    );
+                    r = r.push(ui::pill_link_btn(
+                        pal,
+                        text(target.short_label_uk())
+                            .size(11.5)
+                            .font(FONT_UI_SEMIBOLD),
+                        [4, 9],
+                        Message::BibleJumpToRange(target),
+                    ));
                 }
                 pills_col = pills_col.push(r);
             }
 
             let grp_row = row![
-                container(text(&grp.symbol).size(12).color(p.warm_accent))
-                    .padding([3, 6]),
+                container(
+                    text(&grp.symbol)
+                        .size(12)
+                        .font(FONT_UI_SEMIBOLD)
+                        .color(pal.warm_accent)
+                )
+                .padding([3, 6]),
                 pills_col,
             ]
             .spacing(6)
@@ -696,55 +909,76 @@ pub fn view_verse_research_pane<'a>(app: &'a App, p: IslandPalette) -> Element<'
         col = col.push(cr_col);
     }
 
-    // SECTION 4: Footnotes (Виноски)
+    // SECTION 4: Footnotes
     if !verse.footnotes.is_empty() {
-        col = col.push(horizontal_rule(1));
-        let mut fn_col = column![text(format!("Виноски ({})", verse.footnotes.len()))
-            .size(14)
-            .color(p.text_primary)]
+        col = col.push(ui::h_rule(pal));
+        let mut fn_col = column![row![
+            icons::icon(icons::FOOTNOTE, 14.0, pal.txt_secondary),
+            text(format!("Виноски ({})", verse.footnotes.len()))
+                .size(13.5)
+                .font(FONT_UI_SEMIBOLD)
+                .color(pal.txt_primary),
+        ]
+        .spacing(7)
+        .align_y(Alignment::Center)]
         .spacing(6);
 
         for f in &verse.footnotes {
-            fn_col = fn_col.push(
-                container(
-                    row![
-                        text(&f.symbol).size(12).color(p.warm_accent),
-                        text(&f.text).size(13).color(p.text_primary),
-                    ]
-                    .spacing(8),
-                )
-                .style(card_style(p))
-                .padding([7, 10])
-                .width(Length::Fill),
-            );
+            fn_col = fn_col.push(ui::card(
+                pal,
+                row![
+                    text(&f.symbol)
+                        .size(12)
+                        .font(FONT_UI_SEMIBOLD)
+                        .color(pal.accent_solid),
+                    text(&f.text)
+                        .size(13.5)
+                        .font(FONT_SERIF_REGULAR)
+                        .color(pal.txt_primary),
+                ]
+                .spacing(8),
+                [8, 10],
+                false,
+            ));
         }
         col = col.push(fn_col);
     }
 
-    // SECTION 5: Other translations comparison (when >1 translation imported)
+    // SECTION 5: Other translations comparison
     if !app.bible.other_translations_quotes.is_empty() {
-        col = col.push(horizontal_rule(1));
-        let mut tr_col = column![text("Порівняння перекладів")
-            .size(14)
-            .color(p.text_primary)]
+        col = col.push(ui::h_rule(pal));
+        let mut tr_col = column![row![
+            icons::icon(icons::BOOK_OPEN, 14.0, pal.accent_solid),
+            text("Порівняння перекладів")
+                .size(13.5)
+                .font(FONT_UI_SEMIBOLD)
+                .color(pal.txt_primary),
+        ]
+        .spacing(7)
+        .align_y(Alignment::Center)]
         .spacing(6);
 
         for (tr_name, quote) in &app.bible.other_translations_quotes {
-            tr_col = tr_col.push(
-                container(
-                    column![
-                        text(tr_name).size(11).color(p.accent),
-                        text(quote).size(13).color(p.text_primary),
-                    ]
-                    .spacing(3),
-                )
-                .style(card_style(p))
-                .padding([8, 10])
-                .width(Length::Fill),
-            );
+            tr_col = tr_col.push(ui::card(
+                pal,
+                column![
+                    text(tr_name)
+                        .size(11.5)
+                        .font(FONT_UI_SEMIBOLD)
+                        .color(pal.accent_solid),
+                    text(quote)
+                        .size(14)
+                        .font(FONT_SERIF_REGULAR)
+                        .line_height(1.5)
+                        .color(pal.txt_primary),
+                ]
+                .spacing(4),
+                [9, 11],
+                false,
+            ));
         }
         col = col.push(tr_col);
     }
 
-    scrollable(col).height(Length::Fill).into()
+    ui::scroll_y(pal, col).into()
 }

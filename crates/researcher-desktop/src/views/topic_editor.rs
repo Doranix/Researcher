@@ -1,18 +1,18 @@
-use iced::widget::{
-    button, checkbox, column, container, horizontal_rule, image, row, scrollable, text,
-    text_editor, text_input, Space,
-};
+use iced::widget::{checkbox, column, container, image, row, text, text_editor, Space};
 use iced::{Alignment, Element, Length};
 
-use crate::state::{App, EditorBlock, Message};
-use crate::theme::{
-    card_style, danger_button, editor_style, elevated_card_style, ghost_button, input_style,
-    pill_button, primary_button, secondary_button, verse_card_style, IslandPalette,
+use crate::design::fonts::{
+    FONT_SERIF_REGULAR, FONT_SERIF_SEMIBOLD, FONT_UI_REGULAR, FONT_UI_SEMIBOLD,
 };
+use crate::design::icons;
+use crate::design::reticle::reticle;
+use crate::design::theme::ThemePalette;
+use crate::design::ui_kit as ui;
+use crate::state::{App, EditorBlock, Message};
 
-pub fn view_topic_editor<'a>(app: &'a App, p: IslandPalette) -> Element<'a, Message> {
+pub fn view_topic_editor<'a>(app: &'a App, pal: &ThemePalette) -> Element<'a, Message> {
     let Some(ed) = &app.editor else {
-        return container(text("Редактор не активний").color(p.text_muted)).into();
+        return container(text("Редактор не активний").color(pal.txt_muted)).into();
     };
 
     let mode_badge = if ed.is_new {
@@ -21,159 +21,246 @@ pub fn view_topic_editor<'a>(app: &'a App, p: IslandPalette) -> Element<'a, Mess
         "Редагування теми"
     };
 
-    // Header bar
     let top_bar = row![
-        text(mode_badge).size(15).color(p.accent),
-        Space::with_width(Length::Fill),
-        button(text("Скасувати").size(13))
-            .style(ghost_button(p, false))
-            .padding([6, 12])
-            .on_press(Message::EditorCancel),
-        button(text("Зберегти тему").size(13))
-            .style(primary_button(p))
-            .padding([7, 16])
-            .on_press(Message::EditorSave),
+        icons::icon(icons::EDIT, 15.0, pal.accent_solid),
+        text(mode_badge)
+            .size(14.5)
+            .font(FONT_UI_SEMIBOLD)
+            .color(pal.accent_solid),
+        Space::new().width(Length::Fill),
+        ui::ghost_btn(
+            pal,
+            text("Скасувати").size(12.5).font(FONT_UI_REGULAR),
+            [6, 12],
+            false,
+            Message::EditorCancel,
+        ),
+        reticle(
+            ui::primary_btn(
+                pal,
+                row![
+                    icons::icon(icons::SAVE, 13.5, pal.txt_inverse),
+                    text("Зберегти тему")
+                        .size(12.5)
+                        .font(FONT_UI_SEMIBOLD)
+                        .color(pal.txt_inverse),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+                [7, 15],
+                Message::EditorSave,
+            ),
+            pal.accent_solid,
+        ),
     ]
     .spacing(8)
     .align_y(Alignment::Center);
 
-    // Title input
-    let title_input = text_input("Назва теми (наприклад, «Стан померлих» або «Божа любов»)...", &ed.title)
-        .style(input_style(p))
-        .size(20)
-        .padding([10, 12])
-        .on_input(Message::EditorTitleChanged);
+    let title_input = ui::input(
+        pal,
+        "Назва теми (наприклад, «Стан померлих» або «Божа любов»)...",
+        &ed.title,
+        FONT_SERIF_SEMIBOLD,
+        21.0,
+        [10, 12],
+        Message::EditorTitleChanged,
+    )
+    .width(Length::Fill);
 
-    // Add-block toolbar (Anti-notepad: zero manual formatting!)
-    let add_toolbar = container(
+    // Block toolbar — clean SVG icons, zero manual Markdown formatting!
+    let add_toolbar = ui::card(
+        pal,
         row![
-            text("Додати блок:").size(12).color(p.text_muted),
-            button(text("+ Біблійний вірш").size(12))
-                .style(primary_button(p))
-                .padding([6, 12])
-                .on_press(Message::EditorOpenVersePicker(None)),
-            button(text("+ Абзац").size(12))
-                .style(secondary_button(p, false))
-                .padding([6, 10])
-                .on_press(Message::EditorAddParagraph),
-            button(text("+ Підзаголовок").size(12))
-                .style(secondary_button(p, false))
-                .padding([6, 10])
-                .on_press(Message::EditorAddHeading),
-            button(text("+ Картинка").size(12))
-                .style(secondary_button(p, false))
-                .padding([6, 10])
-                .on_press(Message::EditorPickImageFile),
-            button(text("+ З буфера").size(12))
-                .style(secondary_button(p, false))
-                .padding([6, 10])
-                .on_press(Message::EditorPasteImageClipboard),
+            reticle(
+                ui::primary_btn(
+                    pal,
+                    row![
+                        icons::icon(icons::BOOK_OPEN, 13.0, pal.txt_inverse),
+                        text("Біблійний вірш")
+                            .size(12)
+                            .font(FONT_UI_SEMIBOLD)
+                            .color(pal.txt_inverse),
+                    ]
+                    .spacing(6)
+                    .align_y(Alignment::Center),
+                    [6, 11],
+                    Message::EditorOpenVersePicker(None),
+                ),
+                pal.accent_solid,
+            ),
+            ui::secondary_btn(
+                pal,
+                row![
+                    icons::icon(icons::TEXT_ALIGN, 13.0, pal.txt_secondary),
+                    text("Абзац").size(12).font(FONT_UI_REGULAR),
+                ]
+                .spacing(5)
+                .align_y(Alignment::Center),
+                [6, 10],
+                false,
+                Message::EditorAddParagraph,
+            ),
+            ui::secondary_btn(
+                pal,
+                row![
+                    icons::icon(icons::HEADING, 13.0, pal.txt_secondary),
+                    text("Підзаголовок").size(12).font(FONT_UI_REGULAR),
+                ]
+                .spacing(5)
+                .align_y(Alignment::Center),
+                [6, 10],
+                false,
+                Message::EditorAddHeading,
+            ),
+            ui::secondary_btn(
+                pal,
+                row![
+                    icons::icon(icons::IMAGE, 13.0, pal.txt_secondary),
+                    text("Картинка").size(12).font(FONT_UI_REGULAR),
+                ]
+                .spacing(5)
+                .align_y(Alignment::Center),
+                [6, 10],
+                false,
+                Message::EditorPickImageFile,
+            ),
+            ui::secondary_btn(
+                pal,
+                row![
+                    icons::icon(icons::CLIPBOARD, 13.0, pal.txt_secondary),
+                    text("З буфера").size(12).font(FONT_UI_REGULAR),
+                ]
+                .spacing(5)
+                .align_y(Alignment::Center),
+                [6, 10],
+                false,
+                Message::EditorPasteImageClipboard,
+            ),
         ]
         .spacing(7)
         .align_y(Alignment::Center),
-    )
-    .style(card_style(p))
-    .padding([8, 10])
-    .width(Length::Fill);
+        [8, 10],
+        false,
+    );
 
-    let mut body_col = column![title_input, add_toolbar].spacing(10);
+    let mut body_col = column![title_input, add_toolbar].spacing(10).max_width(720);
 
-    // Inline Smart Verse Picker (address -> text OR remembered phrase -> verse!)
     if ed.verse_picker.open {
-        body_col = body_col.push(view_verse_picker(app, p));
+        body_col = body_col.push(view_verse_picker(app, pal));
     }
 
-    // Blocks list
     let total_blocks = ed.blocks.len();
     for (idx, block) in ed.blocks.iter().enumerate() {
-        let block_card = view_editor_block(app, idx, total_blocks, block, p);
-        body_col = body_col.push(block_card);
+        body_col = body_col.push(view_editor_block(app, idx, total_blocks, block, pal));
     }
 
-    // Smart Evolution save bar (shown cleanly at bottom)
+    // Smart Evolution save bar
     let mut save_controls = column![].spacing(8);
     if !ed.is_new {
+        let p_chk = pal.clone();
         save_controls = save_controls
             .push(
-                text_input(
+                ui::input(
+                    pal,
                     "Коментар для Історії еволюції (необов’язково — чому оновив погляд)...",
                     &ed.revision_note,
+                    FONT_UI_REGULAR,
+                    13.0,
+                    [8, 10],
+                    Message::EditorRevisionNoteChanged,
                 )
-                .style(input_style(p))
-                .size(13)
-                .padding([8, 10])
-                .on_input(Message::EditorRevisionNoteChanged),
+                .width(Length::Fill),
             )
             .push(
                 row![
-                    checkbox(
-                        "Дрібна правка (не створювати новий запис в Еволюції)",
-                        ed.minor_edit,
-                    )
-                    .size(16)
-                    .text_size(12)
-                    .on_toggle(Message::EditorToggleMinorEdit),
-                    Space::with_width(Length::Fill),
-                    text("Автознімок створюється при паузі >10 хв або з приміткою")
+                    checkbox(ed.minor_edit)
+                        .label("Дрібна правка (не створювати новий запис в Еволюції)")
+                        .size(16)
+                        .text_size(12)
+                        .font(FONT_UI_REGULAR)
+                        .style(move |_t, s| p_chk.checkbox_style(s))
+                        .on_toggle(Message::EditorToggleMinorEdit),
+                    Space::new().width(Length::Fill),
+                    text("Автознімок при паузі >10 хв або з приміткою")
                         .size(11)
-                        .color(p.text_muted),
+                        .font(FONT_UI_REGULAR)
+                        .color(pal.txt_muted),
                 ]
                 .align_y(Alignment::Center),
             );
     }
 
-    let save_footer = container(
+    let save_footer = ui::card(
+        pal,
         column![
             save_controls,
             row![
-                Space::with_width(Length::Fill),
-                button(text("Скасувати").size(13))
-                    .style(secondary_button(p, false))
-                    .padding([8, 14])
-                    .on_press(Message::EditorCancel),
-                button(text("Зберегти тему").size(14))
-                    .style(primary_button(p))
-                    .padding([8, 20])
-                    .on_press(Message::EditorSave),
+                Space::new().width(Length::Fill),
+                ui::secondary_btn(
+                    pal,
+                    text("Скасувати").size(13).font(FONT_UI_REGULAR),
+                    [8, 14],
+                    false,
+                    Message::EditorCancel,
+                ),
+                reticle(
+                    ui::primary_btn(
+                        pal,
+                        row![
+                            icons::icon(icons::SAVE, 14.0, pal.txt_inverse),
+                            text("Зберегти тему")
+                                .size(13.5)
+                                .font(FONT_UI_SEMIBOLD)
+                                .color(pal.txt_inverse),
+                        ]
+                        .spacing(6)
+                        .align_y(Alignment::Center),
+                        [8, 18],
+                        Message::EditorSave,
+                    ),
+                    pal.accent_solid,
+                ),
             ]
             .spacing(10)
             .align_y(Alignment::Center),
         ]
         .spacing(10),
-    )
-    .style(card_style(p))
-    .padding(12)
-    .width(Length::Fill);
+        12,
+        false,
+    );
 
     body_col = body_col.push(save_footer);
 
-    column![
-        top_bar,
-        horizontal_rule(1),
-        scrollable(body_col.padding([4, 8])).height(Length::Fill),
-    ]
-    .spacing(10)
-    .height(Length::Fill)
-    .into()
+    let centered = container(body_col)
+        .width(Length::Fill)
+        .center_x(Length::Fill)
+        .padding([6, 12]);
+
+    column![top_bar, ui::h_rule(pal), ui::scroll_y(pal, centered)]
+        .spacing(10)
+        .height(Length::Fill)
+        .into()
 }
 
-fn view_verse_picker<'a>(app: &'a App, p: IslandPalette) -> Element<'a, Message> {
+fn view_verse_picker<'a>(app: &'a App, pal: &ThemePalette) -> Element<'a, Message> {
     let vp = &app.editor.as_ref().unwrap().verse_picker;
 
     let heading_label = if vp.replace_block_idx.is_some() {
         "Замінити біблійний вірш"
     } else {
-        "Підтягнути біблійний вірш (за адресою або за фразою з пам’яті)"
+        "Підтягнути біблійний вірш (за адресою або фразою з пам’яті)"
     };
 
-    let mut input = text_input(
-        "Наприклад: Ів 3:16, Бт 1:1-3, 1 Кр 13:4–7 або «настільки любить світ»...",
+    let mut input = ui::input(
+        pal,
+        "Наприклад: Ів 3:16, Бт 1:1-3, 1 Кр 13:4-7 або «настільки любить світ»...",
         &vp.query,
+        FONT_UI_REGULAR,
+        13.5,
+        [9, 12],
+        Message::EditorVerseQueryChanged,
     )
-    .style(input_style(p))
-    .size(14)
-    .padding([9, 12])
-    .on_input(Message::EditorVerseQueryChanged);
+    .width(Length::Fill);
 
     if vp.parsed_range.is_some() {
         input = input.on_submit(Message::EditorInsertParsedVerse);
@@ -181,89 +268,105 @@ fn view_verse_picker<'a>(app: &'a App, p: IslandPalette) -> Element<'a, Message>
 
     let mut box_col = column![
         row![
-            text(heading_label).size(13).color(p.accent),
-            Space::with_width(Length::Fill),
-            button(text("Закрити ×").size(12))
-                .style(ghost_button(p, false))
-                .padding([3, 8])
-                .on_press(Message::EditorCloseVersePicker),
+            icons::icon(icons::SEARCH, 14.0, pal.accent_solid),
+            text(heading_label)
+                .size(13)
+                .font(FONT_UI_SEMIBOLD)
+                .color(pal.accent_solid),
+            Space::new().width(Length::Fill),
+            ui::ghost_btn(
+                pal,
+                icons::icon(icons::CLOSE, 13.0, pal.txt_secondary),
+                [4, 6],
+                false,
+                Message::EditorCloseVersePicker,
+            ),
         ]
+        .spacing(7)
         .align_y(Alignment::Center),
         input,
     ]
-    .spacing(8);
+    .spacing(9);
 
-    // Direct reference match preview
     if let Some(range) = vp.parsed_range {
         let preview_txt = if vp.parsed_preview.is_empty() {
-            "Вірш не знайдено в імпортованому перекладі (але посилання можна вставити).".to_string()
+            "Вірш не знайдено в імпортованому перекладі (посилання все одно можна вставити)."
+                .to_string()
         } else {
             vp.parsed_preview.clone()
         };
-        box_col = box_col.push(
-            container(
-                column![
-                    row![
-                        text(range.full_label_uk()).size(14).color(p.accent),
-                        Space::with_width(Length::Fill),
-                        button(text("Вставити картку (Enter)").size(12))
-                            .style(primary_button(p))
-                            .padding([5, 12])
-                            .on_press(Message::EditorInsertParsedVerse),
-                    ]
-                    .align_y(Alignment::Center),
-                    text(preview_txt).size(13).color(p.text_primary),
+        box_col = box_col.push(ui::verse_card(
+            pal,
+            column![
+                row![
+                    text(range.full_label_uk())
+                        .size(14)
+                        .font(FONT_SERIF_SEMIBOLD)
+                        .color(pal.accent_solid),
+                    Space::new().width(Length::Fill),
+                    ui::primary_btn(
+                        pal,
+                        text("Вставити картку (Enter)")
+                            .size(12)
+                            .font(FONT_UI_SEMIBOLD)
+                            .color(pal.txt_inverse),
+                        [5, 12],
+                        Message::EditorInsertParsedVerse,
+                    ),
                 ]
-                .spacing(6),
-            )
-            .style(verse_card_style(p))
-            .padding(10)
-            .width(Length::Fill),
-        );
+                .align_y(Alignment::Center),
+                text(preview_txt)
+                    .size(14.5)
+                    .font(FONT_SERIF_REGULAR)
+                    .line_height(1.55)
+                    .color(pal.txt_primary),
+            ]
+            .spacing(6),
+            11,
+        ));
     }
 
-    // Reverse search (phrase -> verse) hits
     if !vp.search_hits.is_empty() {
         let mut hits_col = column![text("Знайдені вірші (клік — вставити в тему):")
-            .size(11)
-            .color(p.text_muted)]
+            .size(11.5)
+            .font(FONT_UI_SEMIBOLD)
+            .color(pal.txt_muted)]
         .spacing(5);
 
         for hit in vp.search_hits.iter().take(7) {
-            let btn = button(
+            let btn = ui::ghost_btn(
+                pal,
                 column![
                     text(hit.verse_ref.full_label_uk())
-                        .size(12)
-                        .color(p.accent),
-                    text(&hit.text).size(12).color(p.text_primary),
+                        .size(12.5)
+                        .font(FONT_UI_SEMIBOLD)
+                        .color(pal.accent_solid),
+                    text(&hit.text)
+                        .size(13.5)
+                        .font(FONT_SERIF_REGULAR)
+                        .line_height(1.45)
+                        .color(pal.txt_primary),
                 ]
-                .spacing(2),
+                .spacing(3),
+                [7, 9],
+                false,
+                Message::EditorInsertVerseHit(hit.verse_ref),
             )
-            .style(ghost_button(p, false))
-            .width(Length::Fill)
-            .padding([6, 8])
-            .on_press(Message::EditorInsertVerseHit(hit.verse_ref));
+            .width(Length::Fill);
 
-            hits_col = hits_col.push(
-                container(btn)
-                    .style(elevated_card_style(p))
-                    .width(Length::Fill),
-            );
+            hits_col = hits_col.push(ui::card(pal, btn, 0, false));
         }
         box_col = box_col.push(hits_col);
     } else if !vp.query.trim().is_empty() && vp.parsed_range.is_none() {
         box_col = box_col.push(
             text("Збігів поки немає — продовжуйте вводити фразу або точну адресу (напр. Пс 83:18).")
                 .size(12)
-                .color(p.text_muted),
+                .font(FONT_UI_REGULAR)
+                .color(pal.txt_muted),
         );
     }
 
-    container(box_col)
-        .style(elevated_card_style(p))
-        .padding(12)
-        .width(Length::Fill)
-        .into()
+    ui::card(pal, box_col, 12, true).into()
 }
 
 fn view_editor_block<'a>(
@@ -271,78 +374,100 @@ fn view_editor_block<'a>(
     idx: usize,
     total: usize,
     block: &'a EditorBlock,
-    p: IslandPalette,
+    pal: &ThemePalette,
 ) -> Element<'a, Message> {
-    let type_label = match block {
-        EditorBlock::Heading { .. } => "Підзаголовок",
-        EditorBlock::Paragraph { .. } => "Абзац",
-        EditorBlock::VerseCard { .. } => "Картка вірша",
-        EditorBlock::Image { .. } => "Зображення",
+    let (icon_bytes, type_label) = match block {
+        EditorBlock::Heading { .. } => (icons::HEADING, "Підзаголовок"),
+        EditorBlock::Paragraph { .. } => (icons::TEXT_ALIGN, "Абзац"),
+        EditorBlock::VerseCard { .. } => (icons::BOOK_OPEN, "Картка вірша"),
+        EditorBlock::Image { .. } => (icons::IMAGE, "Зображення"),
     };
 
-    let mut controls = row![text(type_label).size(11).color(p.text_muted)]
-        .spacing(4)
-        .align_y(Alignment::Center);
+    let mut controls = row![
+        icons::icon(icon_bytes, 12.5, pal.txt_muted),
+        text(type_label)
+            .size(11.5)
+            .font(FONT_UI_SEMIBOLD)
+            .color(pal.txt_muted),
+    ]
+    .spacing(5)
+    .align_y(Alignment::Center);
 
     if let EditorBlock::Heading { level, .. } = block {
         for lvl in [1u8, 2, 3] {
-            controls = controls.push(
-                button(text(format!("H{lvl}")).size(10))
-                    .style(secondary_button(p, *level == lvl))
-                    .padding([2, 6])
-                    .on_press(Message::EditorHeadingLevelChanged(idx, lvl)),
-            );
+            controls = controls.push(ui::secondary_btn(
+                pal,
+                text(format!("H{lvl}")).size(10.5).font(FONT_UI_SEMIBOLD),
+                [2, 6],
+                *level == lvl,
+                Message::EditorHeadingLevelChanged(idx, lvl),
+            ));
         }
     }
 
-    controls = controls.push(Space::with_width(Length::Fill));
+    controls = controls.push(Space::new().width(Length::Fill));
 
     if matches!(block, EditorBlock::VerseCard { .. }) {
-        controls = controls.push(
-            button(text("Змінити вірш").size(11))
-                .style(pill_button(p))
-                .padding([3, 8])
-                .on_press(Message::EditorOpenVersePicker(Some(idx))),
-        );
+        controls = controls.push(ui::pill_link_btn(
+            pal,
+            text("Змінити вірш").size(11).font(FONT_UI_SEMIBOLD),
+            [3, 9],
+            Message::EditorOpenVersePicker(Some(idx)),
+        ));
     }
 
     if idx > 0 {
-        controls = controls.push(
-            button(text("↑").size(12))
-                .style(ghost_button(p, false))
-                .padding([2, 7])
-                .on_press(Message::EditorMoveBlockUp(idx)),
-        );
+        controls = controls.push(ui::ghost_btn(
+            pal,
+            icons::icon(icons::CHEVRON_UP, 13.0, pal.txt_secondary),
+            [3, 5],
+            false,
+            Message::EditorMoveBlockUp(idx),
+        ));
     }
     if idx + 1 < total {
-        controls = controls.push(
-            button(text("↓").size(12))
-                .style(ghost_button(p, false))
-                .padding([2, 7])
-                .on_press(Message::EditorMoveBlockDown(idx)),
-        );
+        controls = controls.push(ui::ghost_btn(
+            pal,
+            icons::icon(icons::CHEVRON_DOWN, 13.0, pal.txt_secondary),
+            [3, 5],
+            false,
+            Message::EditorMoveBlockDown(idx),
+        ));
     }
-    controls = controls.push(
-        button(text("×").size(12))
-            .style(danger_button(p))
-            .padding([2, 7])
-            .on_press(Message::EditorRemoveBlock(idx)),
-    );
+    controls = controls.push(ui::ghost_btn(
+        pal,
+        icons::icon(icons::CLOSE, 13.0, pal.status_error),
+        [3, 5],
+        false,
+        Message::EditorRemoveBlock(idx),
+    ));
 
     let inner: Element<'a, Message> = match block {
-        EditorBlock::Heading { text: htxt, .. } => text_input("Текст підзаголовка...", htxt)
-            .style(input_style(p))
-            .size(16)
-            .padding([8, 10])
-            .on_input(move |s| Message::EditorHeadingTextChanged(idx, s))
-            .into(),
+        EditorBlock::Heading { text: htxt, .. } => ui::input(
+            pal,
+            "Текст підзаголовка...",
+            htxt,
+            FONT_SERIF_SEMIBOLD,
+            17.0,
+            [8, 10],
+            move |s| Message::EditorHeadingTextChanged(idx, s),
+        )
+        .width(Length::Fill)
+        .into(),
 
-        EditorBlock::Paragraph { content } => text_editor(content)
-            .style(editor_style(p))
-            .placeholder("Пишіть думки вільно (згадки віршів на кшталт Ів 3:16 автоматично стануть клікабельними)...")
-            .height(Length::Fixed(115.0))
-            .on_action(move |action| Message::EditorParagraphAction(idx, action))
-            .into(),
+        EditorBlock::Paragraph { content } => {
+            let p_ed = pal.clone();
+            text_editor(content)
+                .font(FONT_SERIF_REGULAR)
+                .size(16)
+                .line_height(1.55)
+                .padding(10)
+                .style(move |_t, s| p_ed.editor_style(s))
+                .placeholder("Пишіть думки вільно (згадки віршів на кшталт Ів 3:16 автоматично стануть клікабельними)...")
+                .height(Length::Fixed(120.0))
+                .on_action(move |action| Message::EditorParagraphAction(idx, action))
+                .into()
+        }
 
         EditorBlock::VerseCard {
             range,
@@ -350,20 +475,36 @@ fn view_editor_block<'a>(
             note,
             ..
         } => column![
-            row![
-                button(text(range.full_label_uk()).size(13))
-                    .style(pill_button(p))
-                    .padding([3, 10])
-                    .on_press(Message::BibleJumpToRange(*range)),
-            ],
-            text(cached_text).size(14).color(p.text_primary),
-            text_input("Власна примітка до цього вірша (необов’язково)...", note)
-                .style(input_style(p))
-                .size(12)
-                .padding([6, 9])
-                .on_input(move |s| Message::EditorVerseNoteChanged(idx, s)),
+            row![ui::pill_link_btn(
+                pal,
+                row![
+                    icons::icon(icons::BOOK_OPEN, 12.0, pal.accent_solid),
+                    text(range.full_label_uk())
+                        .size(12.5)
+                        .font(FONT_UI_SEMIBOLD),
+                ]
+                .spacing(5)
+                .align_y(Alignment::Center),
+                [4, 10],
+                Message::BibleJumpToRange(*range),
+            )],
+            text(cached_text)
+                .size(15.5)
+                .font(FONT_SERIF_REGULAR)
+                .line_height(1.55)
+                .color(pal.txt_primary),
+            ui::input(
+                pal,
+                "Власна примітка до цього вірша (необов’язково)...",
+                note,
+                FONT_UI_REGULAR,
+                12.5,
+                [6, 9],
+                move |s| Message::EditorVerseNoteChanged(idx, s),
+            )
+            .width(Length::Fill),
         ]
-        .spacing(7)
+        .spacing(8)
         .into(),
 
         EditorBlock::Image {
@@ -371,12 +512,11 @@ fn view_editor_block<'a>(
             caption,
         } => {
             let abs = app.vault.resolve_asset_path(asset_path);
-            let mut c = column![].spacing(6);
+            let mut c = column![].spacing(7);
             if abs.exists() {
                 c = c.push(
                     container(
-                        image(image::Handle::from_path(abs))
-                            .height(Length::Fixed(200.0)),
+                        image(image::Handle::from_path(abs)).height(Length::Fixed(200.0)),
                     )
                     .width(Length::Fill)
                     .center_x(Length::Fill),
@@ -385,26 +525,30 @@ fn view_editor_block<'a>(
                 c = c.push(
                     text(format!("Файл зображення: {asset_path}"))
                         .size(12)
-                        .color(p.text_muted),
+                        .font(FONT_UI_REGULAR)
+                        .color(pal.txt_muted),
                 );
             }
             c = c.push(
-                text_input("Підпис до зображення (необов’язково)...", caption)
-                    .style(input_style(p))
-                    .size(13)
-                    .padding([7, 10])
-                    .on_input(move |s| Message::EditorImageCaptionChanged(idx, s)),
+                ui::input(
+                    pal,
+                    "Підпис до зображення (необов’язково)...",
+                    caption,
+                    FONT_UI_REGULAR,
+                    12.5,
+                    [7, 10],
+                    move |s| Message::EditorImageCaptionChanged(idx, s),
+                )
+                .width(Length::Fill),
             );
             c.into()
         }
     };
 
-    let card = column![controls, inner].spacing(7);
-    let style_fn = if matches!(block, EditorBlock::VerseCard { .. }) {
-        container(card).style(verse_card_style(p))
+    let card_body = column![controls, inner].spacing(8);
+    if matches!(block, EditorBlock::VerseCard { .. }) {
+        ui::verse_card(pal, card_body, 12).into()
     } else {
-        container(card).style(elevated_card_style(p))
-    };
-
-    style_fn.padding(11).width(Length::Fill).into()
+        ui::card(pal, card_body, 12, false).into()
+    }
 }

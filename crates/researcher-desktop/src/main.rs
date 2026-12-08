@@ -1,26 +1,55 @@
+mod design;
 mod state;
-mod theme;
 mod views;
 
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
-use iced::{Element, Size, Task, Theme};
+use iced::keyboard::{self, key::Named};
+use iced::widget::canvas;
+use iced::{window, Element, Size, Subscription, Task, Theme};
 use researcher_core::bible::{parse_reference, VerseRange};
 use researcher_core::topic::{SaveOptions, SaveOutcome};
 use researcher_core::Vault;
 
+use crate::design::fonts::{self, FONT_UI_REGULAR};
+use crate::design::theme::ThemeMode;
 use crate::state::{
     App, BibleNavStep, BibleViewState, EditorBlock, EditorState, MainTab, Message, ResearchPaneTab,
     TopicSubView, VersePickerState,
 };
-use crate::theme::AppThemeMode;
 
 fn main() -> iced::Result {
-    iced::application(App::title, App::update, App::view)
+    #[cfg(target_os = "linux")]
+    let platform_specific = window::settings::PlatformSpecific {
+        application_id: String::from("researcher"),
+        ..Default::default()
+    };
+    #[cfg(not(target_os = "linux"))]
+    let platform_specific = window::settings::PlatformSpecific::default();
+
+    let mut builder = iced::application(App::boot, App::update, App::view)
+        .title(App::title)
         .theme(App::theme)
-        .window_size(Size::new(1420.0, 880.0))
-        .run_with(App::new)
+        .subscription(App::subscription)
+        .default_font(FONT_UI_REGULAR)
+        .window(window::Settings {
+            size: Size::new(1420.0, 880.0),
+            min_size: Some(Size::new(920.0, 620.0)),
+            position: window::Position::Centered,
+            resizable: true,
+            decorations: false,
+            transparent: false,
+            platform_specific,
+            ..window::Settings::default()
+        });
+
+    for font_bytes in fonts::all_font_bytes() {
+        builder = builder.font(font_bytes);
+    }
+
+    builder.run()
 }
 
 fn resolve_vault_dir() -> PathBuf {
@@ -51,7 +80,7 @@ fn find_jwpub_in_dir(dir: &Path) -> Option<PathBuf> {
 }
 
 impl App {
-    fn new() -> (Self, Task<Message>) {
+    fn boot() -> (Self, Task<Message>) {
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         let detected_jwpub = find_jwpub_in_dir(&cwd);
         let vault_dir = resolve_vault_dir();
@@ -60,13 +89,21 @@ impl App {
         let translations = vault.translations().to_vec();
         let default_tr = vault.default_translation_id().unwrap_or("").to_string();
 
+        // Start in Evening theme (ocean breeze + golden sunset, zero harsh white)
+        let theme_mode = ThemeMode::Evening;
+        let palette = theme_mode.palette();
+
         let mut app = Self {
             vault,
-            theme_mode: AppThemeMode::Light,
+            theme_mode,
+            palette,
+            bg_cache: canvas::Cache::new(),
             main_tab: MainTab::Topics,
             show_sidebar: true,
             show_right_pane: true,
             right_pane_tab: ResearchPaneTab::BibleReader,
+            menu_open: false,
+            last_titlebar_click: None,
             search_query: String::new(),
             topic_hits: Vec::new(),
             total_topics: 0,
@@ -118,7 +155,21 @@ impl App {
     }
 
     fn theme(&self) -> Theme {
-        self.theme_mode.iced_theme()
+        self.palette.to_iced_theme()
+    }
+
+    fn subscription(&self) -> Subscription<Message> {
+        keyboard::listen().filter_map(|event| {
+            if let keyboard::Event::KeyPressed {
+                key: keyboard::Key::Named(Named::Escape),
+                ..
+            } = event
+            {
+                Some(Message::CloseOverlays)
+            } else {
+                None
+            }
+        })
     }
 
     fn view(&self) -> Element<'_, Message> {
@@ -127,11 +178,57 @@ impl App {
 
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::Noop => {}
+
+            // ==================== Frameless Window Chrome ====================
+            Message::TitlebarPressed => {
+                let now = Instant::now();
+                let is_double = self
+                    .last_titlebar_click
+                    .is_some_and(|prev| now.duration_since(prev) < Duration::from_millis(360));
+                if is_double {
+                    self.last_titlebar_click = None;
+                    return window::oldest().and_then(window::toggle_maximize);
+                } else {
+                    self.last_titlebar_click = Some(now);
+                    return window::oldest().and_then(window::drag);
+                }
+            }
+            Message::MinimizeWindow => {
+                return window::oldest().and_then(|id| window::minimize(id, true));
+            }
+            Message::ToggleMaximize => {
+                return window::oldest().and_then(window::toggle_maximize);
+            }
+            Message::DragResize(dir) => {
+                return window::oldest().and_then(move |id| window::drag_resize(id, dir));
+            }
+            Message::CloseWindow => {
+                return window::oldest().and_then(window::close);
+            }
+
+            // ==================== Layout, Menu & Themes ====================
+            Message::ToggleMenu => {
+                self.menu_open = !self.menu_open;
+            }
+            Message::CloseOverlays => {
+                self.menu_open = false;
+                self.confirm_delete = false;
+                if let Some(ed) = &mut self.editor {
+                    ed.verse_picker.open = false;
+                }
+            }
             Message::ToggleTheme => {
-                self.theme_mode = self.theme_mode.toggle();
+                let next = self.theme_mode.toggle();
+                self.apply_theme(next);
+            }
+            Message::SetThemeMode(mode) => {
+                self.apply_theme(mode);
+                self.menu_open = false;
             }
             Message::SwitchMainTab(tab) => {
                 self.main_tab = tab;
+                self.menu_open = false;
                 self.confirm_delete = false;
                 if tab == MainTab::Bible {
                     self.show_right_pane = true;
@@ -150,6 +247,21 @@ impl App {
             Message::ClearStatus => {
                 self.status_message = None;
             }
+            Message::RebuildIndex => {
+                self.menu_open = false;
+                match self.vault.rebuild_index() {
+                    Ok(()) => {
+                        self.translations = self.vault.translations().to_vec();
+                        self.refresh_topic_list();
+                        self.refresh_chapter_topic_links();
+                        self.status_message =
+                            Some("Локальний FTS5 індекс успішно перебудовано з файлів.".to_string());
+                    }
+                    Err(e) => {
+                        self.status_message = Some(format!("Помилка перебудови індексу: {e}"));
+                    }
+                }
+            }
 
             // ==================== Search & Topic Selection ====================
             Message::SidebarSearchChanged(q) => {
@@ -163,9 +275,11 @@ impl App {
                     self.topic_sub_view = TopicSubView::Reading;
                     self.editor = None;
                     self.confirm_delete = false;
+                    self.menu_open = false;
                 }
             }
             Message::OpenRandomTopic => {
+                self.menu_open = false;
                 let cur_id = self.active_topic.as_ref().map(|t| t.id);
                 match self.vault.random_topic(cur_id) {
                     Ok(Some(topic)) => {
@@ -177,7 +291,7 @@ impl App {
                     }
                     Ok(None) => {
                         self.status_message =
-                            Some("У базі ще немає тем. Натисніть «+ Розкрити тему»!".to_string());
+                            Some("У базі ще немає тем. Натисніть «Розкрити тему»!".to_string());
                     }
                     Err(e) => {
                         self.status_message = Some(format!("Помилка вибору випадкової теми: {e}"));
@@ -189,6 +303,7 @@ impl App {
                 self.main_tab = MainTab::Topics;
                 self.topic_sub_view = TopicSubView::Editing;
                 self.confirm_delete = false;
+                self.menu_open = false;
             }
             Message::StartNewTopicWithVerse(range) => {
                 let tr = (!self.bible.translation_id.is_empty())
@@ -201,6 +316,7 @@ impl App {
                 self.main_tab = MainTab::Topics;
                 self.topic_sub_view = TopicSubView::Editing;
                 self.confirm_delete = false;
+                self.menu_open = false;
             }
 
             // ==================== Topic Reading & Evolution ====================
@@ -240,7 +356,7 @@ impl App {
                             self.refresh_chapter_topic_links();
                             self.topic_sub_view = TopicSubView::Reading;
                             self.status_message = Some(
-                                "Версію відновлено! Попередній стан збережено в Історії еволюції."
+                                "Версію відновлено! Попередній стан збережено в Еволюції."
                                     .to_string(),
                             );
                         }
@@ -331,9 +447,13 @@ impl App {
             }
             Message::EditorInsertParsedVerse => {
                 let target = self.editor.as_ref().and_then(|ed| {
-                    ed.verse_picker
-                        .parsed_range
-                        .map(|r| (r, ed.verse_picker.parsed_preview.clone(), ed.verse_picker.replace_block_idx))
+                    ed.verse_picker.parsed_range.map(|r| {
+                        (
+                            r,
+                            ed.verse_picker.parsed_preview.clone(),
+                            ed.verse_picker.replace_block_idx,
+                        )
+                    })
                 });
                 if let Some((range, preview, replace_idx)) = target {
                     let tr = (!self.bible.translation_id.is_empty())
@@ -610,6 +730,7 @@ impl App {
 
             // ==================== JWPUB Importer ====================
             Message::ImportJwpubDialog => {
+                self.menu_open = false;
                 if let Some(path) = rfd::FileDialog::new()
                     .set_title("Оберіть файл Біблії (.jwpub)")
                     .add_filter("JW Library Publication", &["jwpub"])
@@ -619,6 +740,7 @@ impl App {
                 }
             }
             Message::ImportDetectedJwpub => {
+                self.menu_open = false;
                 if let Some(path) = self.detected_jwpub.clone() {
                     self.run_jwpub_import(&path);
                 }
@@ -626,6 +748,12 @@ impl App {
         }
 
         Task::none()
+    }
+
+    fn apply_theme(&mut self, mode: ThemeMode) {
+        self.theme_mode = mode;
+        self.palette = mode.palette();
+        self.bg_cache.clear();
     }
 
     fn insert_or_replace_verse_block(
